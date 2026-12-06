@@ -23,7 +23,7 @@
 
         #loading-screen { 
             width: 100%; height: 100%; 
-            display: flex; flex-direction: column; gap: 14px; justify-content: center; align-items: center; 
+            display: flex; justify-content: center; align-items: center; 
             background: #000000; position: fixed; inset: 0; z-index: 9998; 
             transition: opacity 0.25s ease, visibility 0.25s ease;
         }
@@ -36,9 +36,6 @@
         .loader-text { 
             font-size: 18px; font-weight: 800; letter-spacing: 5px; color: #555; 
             animation: pulseLoad 1.2s infinite; 
-        }
-        .loader-sub {
-            font-size: 11px; color: #444; letter-spacing: 1px; font-family: monospace;
         }
         @keyframes pulseLoad { 0% { color: #333; } 50% { color: #ffffff; } 100% { color: #333; } }
 
@@ -369,7 +366,6 @@
 
     <div id="loading-screen">
         <div class="loader-text">TERMINUX YÜKLENİYOR...</div>
-        <div class="loader-sub" id="loader-status">Bağlantı hazırlanıyor...</div>
     </div>
 
     <div id="login-screen" class="split-layout hidden">
@@ -479,6 +475,6 @@
         <button onclick="closeScanner()" style="margin-top: 30px; padding: 15px 40px; background: #ff3333; color: #fff; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; letter-spacing: 1px;">İPTAL / KAPAT</button>
     </div>
 
-    <script type="module" src="app.js?v=5"></script>
+    <script type="module" src="app.js?v=6"></script>
 </body>
 </html>
