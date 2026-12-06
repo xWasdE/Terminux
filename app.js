@@ -47,8 +47,15 @@ const normCode = (text) => {
     return trToLower(text).replace(/[\s\-_./]+/g, '');
 };
 
+const checkIsReuse = (item) => {
+    const s = trToLower(item.surecTipi || "").trim();
+    const r = trToLower(item.reuse || "").trim();
+    return Boolean(item.isReuse) || s === 'r' || s === 'reuse' || r === 'reuse';
+};
+
 const buildSearchIndex = (item) => {
-    const raw = (item.urunAdi || "") + " " + (item.urunKodu || "") + " " + (item.barkod || "") + " " + (item.refNo || "") + " " + (item.altGrup || "");
+    const isReuse = checkIsReuse(item);
+    const raw = (item.urunAdi || "") + " " + (item.urunKodu || "") + " " + (item.barkod || "") + " " + (item.refNo || "") + " " + (item.altGrup || "") + (isReuse ? " REUSE" : "");
     const lower = trToLower(raw);
     const folded = foldTurkish(raw);
     return lower === folded ? lower : (lower + " " + folded);
@@ -321,8 +328,6 @@ onAuthStateChanged(auth, async (user) => {
 
     if (user) {
         if (operatorName) operatorName.textContent = user.email.split('@')[0].toUpperCase();
-        const loaderStatus = document.getElementById('loader-status');
-        if (loaderStatus) loaderStatus.textContent = "Yetkiler doğrulanıyor...";
 
         let ud = null;
         try {
@@ -488,11 +493,13 @@ async function buildCatalog(forceUpdate = false) {
 
             if (!forceUpdate && cachedData && cacheTime && (now - parseInt(cacheTime) < 14400000)) {
                 const parsed = JSON.parse(cachedData);
-                if (Array.isArray(parsed) && parsed.length > 0) {
-                    productCatalog = parsed.map(item => ({
-                        ...item,
-                        searchString: item.searchString || buildSearchIndex(item)
-                    }));
+                if (Array.isArray(parsed) && parsed.length > 0 && parsed[0].isReuse !== undefined) {
+                    productCatalog = parsed.map(item => {
+                        const isReuse = checkIsReuse(item);
+                        const enriched = { ...item, isReuse };
+                        enriched.searchString = enriched.searchString || buildSearchIndex(enriched);
+                        return enriched;
+                    });
                     isCatalogLoading = false;
                     setCatalogStatus('', '', false);
                     triggerActiveSearchIfNeeded();
@@ -533,6 +540,10 @@ async function buildCatalog(forceUpdate = false) {
                     const existing = tempMap.get(d.id);
                     const gorseller = (data.utsGorseller && data.utsGorseller.length > 0) ? data.utsGorseller : (existing ? existing.utsGorseller : []);
                     const barkodVal = String(data.barkod || (existing ? existing.barkod : "")).trim();
+                    const surecVal = String(data.surecTipi || (existing ? existing.surecTipi : "")).trim();
+                    const reuseVal = String(data.reuse || (existing ? existing.reuse : "")).trim();
+                    const docIsReuse = checkIsReuse({ surecTipi: surecVal, reuse: reuseVal });
+
                     if (!existing) {
                         const baseItem = {
                             docId: d.id,
@@ -541,15 +552,33 @@ async function buildCatalog(forceUpdate = false) {
                             barkod: barkodVal,
                             refNo: String(data.refNo || "BULUNAMADI").trim(),
                             altGrup: String(data.altGrup || "").trim(),
-                            surecTipi: String(data.surecTipi || "").trim(),
+                            surecTipi: surecVal,
+                            reuse: reuseVal,
+                            isReuse: docIsReuse,
                             utsGorseller: gorseller
                         };
                         baseItem.searchString = buildSearchIndex(baseItem);
                         tempMap.set(d.id, baseItem);
                     } else {
                         existing.utsGorseller = gorseller;
+                        let updated = false;
                         if (!existing.barkod && barkodVal) {
                             existing.barkod = barkodVal;
+                            updated = true;
+                        }
+                        if (!existing.surecTipi && surecVal) {
+                            existing.surecTipi = surecVal;
+                            updated = true;
+                        }
+                        if (!existing.reuse && reuseVal) {
+                            existing.reuse = reuseVal;
+                            updated = true;
+                        }
+                        if (docIsReuse && !existing.isReuse) {
+                            existing.isReuse = true;
+                            updated = true;
+                        }
+                        if (updated) {
                             existing.searchString = buildSearchIndex(existing);
                         }
                     }
@@ -627,7 +656,11 @@ if (searchInput) {
             ).slice(0, 20);
 
             if (matches.length > 0) {
-                dropdown.innerHTML = matches.map(m => '<div class="search-item" data-id="' + m.docId + '" style="padding: 15px 20px; border-bottom: 1px solid #1a1a1a; cursor: pointer;"><div style="color: #fff; font-size: 15px; font-weight: 600;">' + m.urunAdi + '</div><div style="color: #888; font-size: 11px; font-family: monospace; margin-top:6px;">KOD: <span style="color:#0f0;">' + m.urunKodu + '</span> | REF: ' + m.refNo + (m.barkod ? ' | BARKOD: ' + m.barkod : '') + '</div></div>').join('');
+                dropdown.innerHTML = matches.map(m => {
+                    const isReuse = checkIsReuse(m);
+                    const reuseBadge = isReuse ? ' <span style="display:inline-block; background:rgba(255,51,51,0.18); color:#ff3333; border:1px solid #ff3333; font-size:11px; font-weight:800; padding:2px 7px; border-radius:4px; margin-left:6px; vertical-align:middle; letter-spacing:0.5px;">REUSE</span>' : '';
+                    return '<div class="search-item" data-id="' + m.docId + '" style="padding: 15px 20px; border-bottom: 1px solid #1a1a1a; cursor: pointer;"><div style="color: #fff; font-size: 15px; font-weight: 600;">' + m.urunAdi + reuseBadge + '</div><div style="color: #888; font-size: 11px; font-family: monospace; margin-top:6px;">KOD: <span style="color:#0f0;">' + m.urunKodu + '</span> | REF: ' + m.refNo + (m.barkod ? ' | BARKOD: ' + m.barkod : '') + '</div></div>';
+                }).join('');
 
                 document.querySelectorAll('.search-item').forEach(item => {
                     item.addEventListener('click', () => {
