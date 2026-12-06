@@ -28,6 +28,33 @@ let currentScreenState = 'loading';
 let versionListenerAttached = false;
 window.currentRenderedProduct = null;
 
+const cleanLiveInput = (raw) => {
+    if (raw === null || raw === undefined) return "";
+    return String(raw)
+        .replace(/[\x00-\x1F\x7F\u001d]/g, '')
+        .replace(/^\][A-Za-z][0-9A-Za-z]/, '')
+        .replace(/^JD(?=\d{5,})/i, '')
+        .replace(/^[A-Za-z](?=\d{5,})/, '');
+};
+
+const cleanScannedBarcode = (raw, isCameraScan = false) => {
+    if (raw === null || raw === undefined) return "";
+    let cleaned = String(raw)
+        .replace(/[\x00-\x1F\x7F\u001d]/g, '')
+        .trim();
+
+    cleaned = cleaned.replace(/^\][A-Za-z][0-9A-Za-z]/, '');
+    cleaned = cleaned.replace(/^JD(?=\d{5,})/i, '');
+
+    if (isCameraScan) {
+        cleaned = cleaned.replace(/^[^0-9]+(?=\d{5,})/, '');
+    } else {
+        cleaned = cleaned.replace(/^[A-Za-z](?=\d{5,})/, '');
+    }
+
+    return cleaned.trim();
+};
+
 const trToLower = (text) => {
     if (text === null || text === undefined) return "";
     return String(text).replace(/İ/g, 'i').replace(/I/g, 'ı').toLocaleLowerCase('tr-TR');
@@ -186,9 +213,10 @@ window.changeLightbox = (dir) => {
 let html5QrCode = null;
 
 function findCatalogDirectMatch(rawCode) {
-    const searchCode = trToLower(rawCode);
-    const searchNorm = normCode(rawCode);
-    return productCatalog.find(m =>
+    const cleaned = cleanScannedBarcode(rawCode, false);
+    const searchCode = trToLower(cleaned);
+    const searchNorm = normCode(cleaned);
+    let found = productCatalog.find(m =>
         trToLower(m.docId) === searchCode ||
         trToLower(m.urunKodu) === searchCode ||
         trToLower(m.barkod) === searchCode ||
@@ -200,33 +228,43 @@ function findCatalogDirectMatch(rawCode) {
             normCode(m.refNo) === searchNorm
         ))
     );
+    if (!found && /^[A-Za-z]{1,2}\d{6,}$/.test(cleaned)) {
+        const digitsOnly = cleaned.replace(/^[A-Za-z]+/, '');
+        const digitsLower = trToLower(digitsOnly);
+        found = productCatalog.find(m =>
+            trToLower(m.docId) === digitsLower ||
+            trToLower(m.urunKodu) === digitsLower ||
+            trToLower(m.barkod) === digitsLower
+        );
+    }
+    return found;
 }
 
 window.openScanner = () => {
     document.getElementById('scanner-modal').style.display = 'flex';
-    if (!html5QrCode) { html5QrCode = new Html5Qrcode("reader"); }
+    if (!html5QrCode) { html5QrCode = new Html5Qrcode("reader", { verbose: false }); }
     const config = { fps: 10, qrbox: { width: 250, height: 250 } };
     html5QrCode.start({ facingMode: "environment" }, config,
         async (decodedText) => {
+            const rawCode = cleanScannedBarcode(decodedText, true);
             const searchInputEl = document.getElementById('main-search');
+            window.closeScanner();
+            if (!rawCode) return;
             if (searchInputEl) {
-                searchInputEl.value = decodedText;
-                window.closeScanner();
-                const rawCode = decodedText.trim();
-                if (!rawCode) return;
-                const dropdown = document.getElementById('dropdown-results');
-                if (dropdown) dropdown.style.display = 'none';
+                searchInputEl.value = '';
+            }
+            const dropdown = document.getElementById('dropdown-results');
+            if (dropdown) dropdown.style.display = 'none';
 
-                if (productCatalog.length === 0 && catalogLoadPromise) {
-                    try { await withTimeout(catalogLoadPromise, 4000); } catch (e) {}
-                }
+            if (productCatalog.length === 0 && catalogLoadPromise) {
+                try { await withTimeout(catalogLoadPromise, 4000); } catch (e) {}
+            }
 
-                const directMatch = findCatalogDirectMatch(rawCode);
-                if (directMatch) {
-                    fetchAndDisplayProduct(String(directMatch.docId || directMatch.urunKodu));
-                } else {
-                    fetchAndDisplayProduct(rawCode);
-                }
+            const directMatch = findCatalogDirectMatch(rawCode);
+            if (directMatch) {
+                fetchAndDisplayProduct(String(directMatch.docId || directMatch.urunKodu));
+            } else {
+                fetchAndDisplayProduct(rawCode);
             }
         }, () => {}
     ).catch(() => { window.closeScanner(); });
@@ -631,7 +669,7 @@ document.addEventListener('click', (e) => {
 
 if (searchInput) {
     searchInput.addEventListener('input', (e) => {
-        const rawVal = e.target.value.trim();
+        const rawVal = cleanScannedBarcode(e.target.value, false);
         const val = trToLower(rawVal);
         const foldedVal = foldTurkish(rawVal);
         clearTimeout(searchTimeout);
@@ -680,7 +718,7 @@ if (searchInput) {
             e.preventDefault();
             clearTimeout(searchTimeout);
             dropdown.style.display = 'none';
-            const rawCode = searchInput.value.trim();
+            const rawCode = cleanScannedBarcode(searchInput.value, false);
             if (!rawCode) return;
             searchInput.value = '';
 
@@ -1055,7 +1093,7 @@ async function findDocsByFieldFallback(colAnaName, colAmName, searchVal) {
 }
 
 window.fetchAndDisplayProduct = async (code) => {
-    const safeCode = String(code || "").trim();
+    const safeCode = cleanScannedBarcode(code, false);
     if (!safeCode) return;
 
     if (resultContainer) {
@@ -1403,7 +1441,7 @@ function renderCard(data) {
 document.addEventListener('input', (e) => {
     if (e.target.id === 'scan-code' || e.target.id === 'main-search' || e.target.id === 'search-input') {
         let val = e.target.value;
-        let cleaned = val.replace(/^\][a-zA-Z0-9]{2}/, '').replace(/^JD/i, '').trimStart();
+        let cleaned = cleanLiveInput(val).trimStart();
         if (val !== cleaned) { e.target.value = cleaned; }
     }
 });
