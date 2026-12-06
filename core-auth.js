@@ -15,72 +15,129 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-const path = window.location.pathname.toLowerCase();
-const isRoot = path === '/' || path === '' || path.includes('index.html') || path.includes('bakim.html');
+export function withTimeout(promise, ms = 5000, label = "Timeout") {
+    return Promise.race([
+        promise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error(label)), ms))
+    ]);
+}
 
-let requiredModule = null;
-if (path.includes('sayim.html')) requiredModule = 'sayim';
-else if (path.includes('sevkiyat.html')) requiredModule = 'sevkiyat';
-else if (path.includes('lens.html') && !path.includes('admin')) requiredModule = 'lens';
-else if (path.includes('adres.html') && !path.includes('admin')) requiredModule = 'adres';
-
-onAuthStateChanged(auth, async (user) => {
+export function safeStorageSet(key, value) {
     try {
-        if (user) {
-            const userDoc = await getDoc(doc(db, "users", user.uid));
-            
-            if (userDoc.exists()) {
-                const userData = userDoc.data();
-                
-                if (userData.status !== 'active') {
-                    await signOut(auth);
-                    if (!isRoot) window.location.replace('/index.html');
-                    return;
-                }
+        localStorage.setItem(key, value);
+        return true;
+    } catch (e) {
+        try {
+            Object.keys(localStorage).forEach(k => {
+                if (k.startsWith('terminux_catalog_')) localStorage.removeItem(k);
+            });
+            localStorage.setItem(key, value);
+            return true;
+        } catch (err) {
+            return false;
+        }
+    }
+}
 
-                localStorage.setItem('user_loc', userData.location || 'merkez');
-                localStorage.setItem('user_role', userData.role || 'user');
+export function clearUserSessionCache() {
+    try {
+        localStorage.removeItem('terminux_user_profile');
+        Object.keys(localStorage).forEach(k => {
+            if (k.startsWith('terminux_catalog_')) localStorage.removeItem(k);
+        });
+    } catch (e) {}
+}
 
-                if (userData.role !== 'admin' && userData.role !== 'superadmin' && requiredModule) {
-                    if (!userData.modules || userData.modules[requiredModule] !== true) {
-                        if (!isRoot) window.location.replace('/index.html');
+const path = window.location.pathname.toLowerCase();
+const isRoot = path === '/' || path === '' || path.endsWith('/index.html') || path === '/index.html' || path.includes('bakim.html');
+
+if (!isRoot) {
+    let requiredModule = null;
+    if (path.includes('sayim.html')) requiredModule = 'sayim';
+    else if (path.includes('sevkiyat.html')) requiredModule = 'sevkiyat';
+    else if (path.includes('lens.html') && !path.includes('admin')) requiredModule = 'lens';
+    else if (path.includes('adres.html') && !path.includes('admin')) requiredModule = 'adres';
+    else if (path.includes('depoyonetimi.html') && !path.includes('admin')) requiredModule = 'depo';
+
+    onAuthStateChanged(auth, async (user) => {
+        try {
+            if (user) {
+                let userData = null;
+                try {
+                    const userDoc = await withTimeout(getDoc(doc(db, "users", user.uid)), 5000);
+                    if (userDoc.exists()) {
+                        userData = userDoc.data();
+                        safeStorageSet('terminux_user_profile', JSON.stringify({
+                            uid: user.uid,
+                            email: user.email,
+                            role: userData.role || 'user',
+                            location: userData.location || 'bodrum',
+                            status: userData.status || 'active',
+                            modules: userData.modules || {}
+                        }));
+                    } else {
+                        clearUserSessionCache();
+                        await signOut(auth);
+                        window.location.replace('/index.html');
                         return;
                     }
+                } catch (netErr) {
+                    const cached = localStorage.getItem('terminux_user_profile');
+                    if (cached) {
+                        userData = JSON.parse(cached);
+                    }
                 }
-            } else {
-                await signOut(auth);
-                if (!isRoot) window.location.replace('/index.html');
-                return;
-            }
 
-            onSnapshot(doc(db, "system", "settings"), (docSnap) => {
-                if (docSnap.exists() && docSnap.data().maintenanceMode === true) {
-                    if (!sessionStorage.getItem('bypass_maintenance')) {
-                        if (!path.includes('bakim.html') && !path.includes('admin')) {
-                            window.location.replace('/bakim.html');
+                if (userData) {
+                    if (userData.status !== 'active') {
+                        clearUserSessionCache();
+                        await signOut(auth);
+                        window.location.replace('/index.html');
+                        return;
+                    }
+
+                    localStorage.setItem('user_loc', userData.location || 'bodrum');
+                    localStorage.setItem('user_role', userData.role || 'user');
+
+                    if (userData.role !== 'admin' && userData.role !== 'superadmin' && requiredModule) {
+                        if (!userData.modules || userData.modules[requiredModule] !== true) {
+                            window.location.replace('/index.html');
+                            return;
                         }
                     }
                 }
-            }, (error) => {});
 
-        } else {
-            let allowPublicLens = false;
-            if (path.includes('lens.html') && !path.includes('admin')) {
-                try {
-                    const settingsSnap = await getDoc(doc(db, "system", "settings"));
-                    if (settingsSnap.exists() && settingsSnap.data().publicLensEnabled === true) {
-                        allowPublicLens = true;
+                onSnapshot(doc(db, "system", "settings"), (docSnap) => {
+                    if (docSnap.exists() && docSnap.data().maintenanceMode === true) {
+                        if (!sessionStorage.getItem('bypass_maintenance')) {
+                            if (!path.includes('bakim.html') && !path.includes('admin')) {
+                                window.location.replace('/bakim.html');
+                            }
+                        }
                     }
-                } catch(e) {}
-            }
+                }, () => {});
+            } else {
+                let allowPublicLens = false;
+                if (path.includes('lens.html') && !path.includes('admin')) {
+                    try {
+                        const settingsSnap = await withTimeout(getDoc(doc(db, "system", "settings")), 4000);
+                        if (settingsSnap.exists() && settingsSnap.data().publicLensEnabled === true) {
+                            allowPublicLens = true;
+                        }
+                    } catch (e) {}
+                }
 
-            if (!isRoot && !allowPublicLens) {
+                if (!allowPublicLens) {
+                    clearUserSessionCache();
+                    window.location.replace('/index.html');
+                }
+            }
+        } catch (error) {
+            if (!localStorage.getItem('terminux_user_profile')) {
                 window.location.replace('/index.html');
             }
         }
-    } catch (error) {
-        if (!isRoot) window.location.replace('/index.html');
-    }
-});
+    });
+}
 
 export { app, auth, db, onAuthStateChanged };
