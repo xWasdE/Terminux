@@ -3,18 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
     <title>Terminux | WMS Terminal</title>
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
     <script>
         window.addEventListener('pageshow', function (event) {
             if (event.persisted) { window.location.reload(); }
         });
-
-        if (sessionStorage.getItem('terminux_splash_shown')) {
-            document.write('<style>#loading-screen { display: none !important; }</style>');
-        } else {
-            sessionStorage.setItem('terminux_splash_shown', 'true');
-        }
     </script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&display=swap');
@@ -26,19 +23,22 @@
 
         #loading-screen { 
             width: 100%; height: 100%; 
-            display: flex; justify-content: center; align-items: center; 
-            background: #000000; position: absolute; z-index: 9999; 
-            transition: opacity 0.4s ease, visibility 0.4s ease;
+            display: flex; flex-direction: column; gap: 14px; justify-content: center; align-items: center; 
+            background: #000000; position: fixed; inset: 0; z-index: 9998; 
+            transition: opacity 0.25s ease, visibility 0.25s ease;
         }
         #loading-screen.hidden {
             opacity: 0;
             visibility: hidden;
-            display: flex !important;
+            display: none !important;
             pointer-events: none;
         }
         .loader-text { 
-            font-size: 20px; font-weight: 800; letter-spacing: 5px; color: #333; 
-            animation: pulseLoad 1.5s infinite; 
+            font-size: 18px; font-weight: 800; letter-spacing: 5px; color: #555; 
+            animation: pulseLoad 1.2s infinite; 
+        }
+        .loader-sub {
+            font-size: 11px; color: #444; letter-spacing: 1px; font-family: monospace;
         }
         @keyframes pulseLoad { 0% { color: #333; } 50% { color: #ffffff; } 100% { color: #333; } }
 
@@ -244,6 +244,16 @@
             padding: 5px;
         }
 
+        #catalog-status-bar {
+            display: none;
+            margin-top: 10px;
+            font-size: 12px;
+            font-family: monospace;
+            color: #00ccff;
+            align-items: center;
+            gap: 8px;
+        }
+
         @media (max-width: 1200px) {
             .burger-btn {
                 display: block;
@@ -359,6 +369,7 @@
 
     <div id="loading-screen">
         <div class="loader-text">TERMINUX YÜKLENİYOR...</div>
+        <div class="loader-sub" id="loader-status">Bağlantı hazırlanıyor...</div>
     </div>
 
     <div id="login-screen" class="split-layout hidden">
@@ -413,7 +424,7 @@
                 <a href="depoyonetimi.html" class="nav-link">DEPO YÖNETİMİ</a>
                 <a href="sevkiyat.html" class="nav-link">SEVKİYAT KONTROL</a>
                 <a href="sayim.html" class="nav-link">SAYIM MODÜLÜ</a>
-                <a href="lens.html" class="nav-link" id="btn-lens-redirect">LENS MERKEZİ</a>
+                <a href="lens.html" class="nav-link" id="btn-lens-redirect-nav">LENS MERKEZİ</a>
                 <a href="adres.html" class="nav-link">ADRES BULUCU</a>
                 
                 <div class="nav-divider"></div>
@@ -426,13 +437,14 @@
             </nav>
         </header>
 
-        <main style="flex: 1; padding: 50px; max-width: 1400px; margin: 0 auto; width: 100%; background: #000; overflow-y: auto;">
-            <div style="margin-bottom: 50px; position: relative;">
+        <main style="flex: 1; padding: 50px 25px 70px 25px; max-width: 1400px; margin: 0 auto; width: 100%; background: #000; overflow-y: auto;">
+            <div style="margin-bottom: 40px; position: relative;">
                 <div class="search-wrapper" style="display: flex; gap: 15px; width: 100%;">
-                    <input type="text" id="main-search" maxlength="50" placeholder="BARKOD, REF NO VEYA ÜRÜN İSMİ YAZIN..." style="flex: 1; width: 100%; background: #080808; border: 2px solid #222; color: #00ff00; padding: 35px; font-size: 32px; font-family: monospace; outline: none; border-radius: 8px; transition: 0.2s; box-shadow: 0 10px 30px rgba(0,0,0,0.5);" autocomplete="off">
+                    <input type="text" id="main-search" maxlength="50" placeholder="BARKOD, REF NO VEYA ÜRÜN İSMİ YAZIN..." style="flex: 1; width: 100%; background: #080808; border: 2px solid #222; color: #00ff00; padding: 30px; font-size: 28px; font-family: monospace; outline: none; border-radius: 8px; transition: 0.2s; box-shadow: 0 10px 30px rgba(0,0,0,0.5);" autocomplete="off">
                     <button id="btn-scan-mobile" class="btn-scan-mobile" onclick="openScanner()">BARKOD TARA</button>
                 </div>
-                <div id="dropdown-results" style="display: none; position: absolute; top: 110%; left: 0; width: 100%; background: #0a0a0a; border: 1px solid #333; z-index: 100; max-height: 500px; overflow-y: auto; border-radius: 8px; box-shadow: 0 20px 50px rgba(0,0,0,0.8);"></div>
+                <div id="catalog-status-bar"></div>
+                <div id="dropdown-results" style="display: none; position: absolute; top: 108%; left: 0; width: 100%; background: #0a0a0a; border: 1px solid #333; z-index: 100; max-height: 500px; overflow-y: auto; border-radius: 8px; box-shadow: 0 20px 50px rgba(0,0,0,0.8);"></div>
             </div>
             <div id="result-container" style="display: none;"></div>
         </main>
@@ -467,6 +479,6 @@
         <button onclick="closeScanner()" style="margin-top: 30px; padding: 15px 40px; background: #ff3333; color: #fff; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; letter-spacing: 1px;">İPTAL / KAPAT</button>
     </div>
 
-    <script type="module" src="app.js?v=4"></script>
+    <script type="module" src="app.js?v=5"></script>
 </body>
 </html>
